@@ -646,6 +646,9 @@ private struct SleepAnalyzingView: View {
 
 private struct SleepResultView: View {
     let viewModel: SleepResetViewModel
+    @Environment(\.requestReview) private var requestReview
+    @AppStorage("sleepResetScoreResultViewCount") private var scoreResultViewCount = 0
+    @AppStorage("sleepResetReviewRequested") private var hasRequestedReview = false
 
     var body: some View {
         ZStack {
@@ -737,6 +740,13 @@ private struct SleepResultView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
+        .onAppear {
+            scoreResultViewCount += 1
+            if scoreResultViewCount >= 2 && !hasRequestedReview {
+                hasRequestedReview = true
+                requestReview()
+            }
+        }
     }
 }
 
