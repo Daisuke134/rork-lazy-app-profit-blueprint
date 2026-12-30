@@ -18,6 +18,8 @@
 - [x] Reveal screen with a bold score, category breakdown, and a preview of how bad the mismatch is.
 - [x] Paywall screen immediately after the reveal with premium plan benefits, pricing, and one primary continue button.
 - [x] Plan screen for subscribers showing tonight’s reset time, wind-down checklist, and tomorrow recovery steps.
+  - After premium access is confirmed, keep only the latest generated plan on this device in protected storage excluded from backup. Never store raw check-in answers, scores or access flags with it. A saved plan cannot grant access.
+  - Restore that plan on relaunch for subscribers. When the plan is missing or invalid, offer the existing Start Over flow in Plan. Start Over clears the saved plan and retains breathwork history. Removing the app removes the local plan.
 - [x] Progress screen showing streaks, recent scores, and visible improvement over time.
 - [x] Record completed breathwork sessions on-device and surface real streak/activity data on Home and Progress.
 - [x] Start onboarding questions with no preselected answers so every choice is made intentionally.

@@ -508,17 +508,49 @@ nonisolated struct SleepResetResult: Hashable, Sendable {
     let pillars: [ScorePillar]
 }
 
-nonisolated struct ResetPlanSection: Identifiable, Hashable, Sendable {
+nonisolated struct ResetPlanSection: Identifiable, Codable, Hashable, Sendable {
     let id: String
     let title: String
     let subtitle: String
     let icon: String
 }
 
-nonisolated struct ResetPlan: Hashable, Sendable {
+nonisolated struct ResetPlan: Codable, Hashable, Sendable {
     let bedtimeTarget: String
     let wakeTarget: String
     let sections: [ResetPlanSection]
+}
+
+nonisolated struct ResetPlanStore {
+    let directory: URL
+    var file: URL { directory.appending(path: "plan.json") }
+
+    func load() -> ResetPlan? {
+        guard let data = try? Data(contentsOf: file),
+              let plan = try? JSONDecoder().decode(ResetPlan.self, from: data),
+              !plan.bedtimeTarget.isEmpty, !plan.wakeTarget.isEmpty,
+              !plan.sections.isEmpty,
+              Set(plan.sections.map(\.id)).count == plan.sections.count else { return nil }
+        return plan
+    }
+
+    func save(_ plan: ResetPlan) {
+        do {
+            var folder = directory
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try folder.setResourceValues(values)
+            try JSONEncoder().encode(plan).write(to: file, options: [.atomic, .completeFileProtection])
+        } catch {
+            // Never fall back to an older plan after a failed replacement.
+            clear()
+        }
+    }
+
+    func clear() {
+        try? FileManager.default.removeItem(at: file)
+    }
 }
 
 nonisolated struct BreathworkSession: Identifiable, Codable, Hashable, Sendable {

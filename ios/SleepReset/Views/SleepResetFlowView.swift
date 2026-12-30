@@ -1193,6 +1193,11 @@ private struct SleepPlanView: View {
                                         .strokeBorder(.white.opacity(0.10), lineWidth: 1)
                                 }
                             }
+                        } else {
+                            Button("Start Over") {
+                                viewModel.resetFlow()
+                            }
+                            .buttonStyle(SleepPrimaryButtonStyle())
                         }
                     }
                     .padding(.horizontal, 22)

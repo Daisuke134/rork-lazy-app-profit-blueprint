@@ -41,6 +41,7 @@ final class SleepResetViewModel {
     private let scoringService: SleepResetScoringService = SleepResetScoringService()
     private let analyticsService: AnalyticsService = .shared
     private let defaults: UserDefaults = .standard
+    private let planStore = ResetPlanStore(directory: URL.applicationSupportDirectory.appending(path: "SleepResetPlan"))
 
     init() {
         analyticsService.trackAppOpened()
@@ -291,7 +292,7 @@ final class SleepResetViewModel {
             }
         }
         if hasUnlockedPlan {
-            path = [.dashboard]
+            openDashboard()
             return
         }
         clearOffers()
@@ -333,7 +334,7 @@ final class SleepResetViewModel {
                         trialDays: Self.trialDays(for: package.storeProduct)
                     )
                 }
-                path = [.dashboard]
+                openDashboard()
             }
         } catch ErrorCode.purchaseCancelledError {
             analyticsService.trackPurchaseCancelled(productId: productId)
@@ -379,7 +380,7 @@ final class SleepResetViewModel {
 
             if isPremium {
                 // Restore is not part of the spec §3.3 common event list; no event fired.
-                path = [.dashboard]
+                openDashboard()
             } else {
                 paywallErrorMessage = "No active subscription was found to restore."
             }
@@ -429,7 +430,7 @@ final class SleepResetViewModel {
             let customerInfo = try await Purchases.shared.customerInfo()
             hasUnlockedPlan = customerInfo.entitlements["premium"]?.isActive == true
             if showsDashboard {
-                path = [.dashboard]
+                openDashboard()
             }
         } catch {
             paywallErrorMessage = error.localizedDescription
@@ -456,6 +457,16 @@ final class SleepResetViewModel {
         persistBreathworkSessions()
     }
 
+    private func openDashboard() {
+        guard showsDashboard else { return }
+        if let plan {
+            planStore.save(plan)
+        } else {
+            plan = planStore.load()
+        }
+        path = [.dashboard]
+    }
+
     func resetFlow() {
         path = []
         isRetaking = true
@@ -463,6 +474,7 @@ final class SleepResetViewModel {
         clearOffers()
         result = nil
         plan = nil
+        planStore.clear()
         selectedGoal = nil
         chronotype = nil
         sleepLatency = nil
@@ -485,7 +497,7 @@ final class SleepResetViewModel {
             hasUnlockedPlan = isPremium
 
             if showsDashboard {
-                path = [.dashboard]
+                openDashboard()
             } else if path.last == .dashboard {
                 path = []
             }
