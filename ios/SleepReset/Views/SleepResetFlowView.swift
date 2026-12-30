@@ -48,8 +48,6 @@ struct SleepResetFlowView: View {
                                 SleepResultView(viewModel: viewModel)
                             case .paywall:
                                 SleepPaywallView(viewModel: viewModel)
-                            case .dashboard:
-                                SleepDashboardView(viewModel: viewModel)
                             }
                         }
                 }
@@ -1193,6 +1191,11 @@ private struct SleepPlanView: View {
                                         .strokeBorder(.white.opacity(0.10), lineWidth: 1)
                                 }
                             }
+                        } else {
+                            Button("Start Over") {
+                                viewModel.resetFlow()
+                            }
+                            .buttonStyle(SleepPrimaryButtonStyle())
                         }
                     }
                     .padding(.horizontal, 22)
