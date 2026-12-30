@@ -7,7 +7,7 @@ struct SleepResetFlowView: View {
 
     var body: some View {
         Group {
-            if viewModel.hasUnlockedPlan {
+            if viewModel.showsDashboard {
                 SleepDashboardView(viewModel: viewModel)
             } else {
                 NavigationStack(path: $viewModel.path) {
@@ -719,15 +719,20 @@ private struct SleepResultView: View {
                                 .strokeBorder(.white.opacity(0.12), lineWidth: 1)
                         }
 
-                        Text("Personalized reset plan requires a subscription. Purchase is separate from the free score shown here.")
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.62))
-                            .fixedSize(horizontal: false, vertical: true)
+                        if viewModel.accessCheckFailed {
+                            Text("Couldn’t verify your subscription. Check your connection and try again.")
+                        } else if !viewModel.hasUnlockedPlan {
+                            Text("Personalized reset plan requires a subscription. Purchase is separate from the free score shown here.")
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.white.opacity(0.62))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
 
-                        Button("Unlock My Reset Plan") {
-                            viewModel.showPaywall()
+                        Button(viewModel.isRetaking ? "View My Reset Plan" : "Unlock My Reset Plan") {
+                            Task { await viewModel.showPaywall() }
                         }
                         .buttonStyle(SleepPrimaryButtonStyle())
+                        .disabled(viewModel.checkingAccess)
                     }
                 }
                 .frame(maxWidth: 620, alignment: .leading)
@@ -770,9 +775,7 @@ private struct SleepPaywallView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .task {
-            if viewModel.currentOffering == nil {
-                await viewModel.loadOffering()
-            }
+            await viewModel.loadOffering()
         }
         .alert("Subscription Error", isPresented: Binding(
             get: { viewModel.paywallErrorMessage != nil },
@@ -820,13 +823,25 @@ private struct SleepPaywallView: View {
 
             VStack(spacing: 10) {
                 ForEach(SubscriptionProduct.allCases) { product in
-                    SubscriptionOptionCard(
-                        product: product,
-                        priceText: viewModel.localizedPrice(for: product),
-                        isSelected: viewModel.selectedProduct == product
-                    ) {
-                        viewModel.selectedProduct = product
+                    if let price = viewModel.localizedPrice(for: product) {
+                        SubscriptionOptionCard(
+                            product: product,
+                            priceText: price,
+                            hasTrial: viewModel.trialProducts.contains(product),
+                            isSelected: viewModel.selectedProduct == product
+                        ) {
+                            viewModel.selectedProduct = product
+                        }
+                        .disabled(viewModel.isPurchasing)
                     }
+                }
+                if viewModel.isLoadingProducts {
+                    ProgressView("Loading subscriptions…")
+                } else if viewModel.needsRetry {
+                    Button("Some plans are unavailable. Retry") {
+                        Task { await viewModel.loadOffering() }
+                    }
+                    .disabled(viewModel.isPurchasing)
                 }
             }
 
@@ -850,9 +865,9 @@ private struct SleepPaywallView: View {
                     }
                 }
                 .buttonStyle(SleepAccentButtonStyle())
-                .disabled(viewModel.isPurchasing || viewModel.isLoadingProducts)
+                .disabled(!viewModel.canPurchase)
 
-                Text("Both plans include 3 days free, then renew at the shown price unless canceled. Subscription required for the personalized reset plan. The free score remains available without purchase.")
+                Text("Your subscription renews at the shown price unless canceled. Subscription required for the personalized reset plan. The free score remains available without purchase.")
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(.white.opacity(0.58))
                     .multilineTextAlignment(.center)
@@ -887,7 +902,8 @@ private struct SleepPaywallView: View {
     }
 
     private var purchaseButtonTitle: String {
-        "Start for free"
+        guard viewModel.localizedPrice(for: viewModel.selectedProduct) != nil else { return "Select a plan" }
+        return viewModel.trialProducts.contains(viewModel.selectedProduct) ? "Start 3 days free" : "Subscribe"
     }
 }
 
@@ -919,6 +935,7 @@ private struct ResultPillarCard: View {
 private struct SubscriptionOptionCard: View {
     let product: SubscriptionProduct
     let priceText: String
+    let hasTrial: Bool
     let isSelected: Bool
     let action: () -> Void
 
@@ -947,29 +964,24 @@ private struct SubscriptionOptionCard: View {
                         }
                     }
 
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(product.trialBadge)
+                    if hasTrial {
+                        Text("3 days free")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(.black.opacity(0.76))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(.white.opacity(0.92), in: .capsule)
-
-                        Text(product.subtitle)
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.64))
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
                 Spacer(minLength: 8)
 
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("After trial")
+                    Text(hasTrial ? "After trial" : "Billed")
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(.white.opacity(0.58))
 
-                    Text(priceText)
+                    Text(priceText + (product == .weekly ? "/week" : "/year"))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.trailing)

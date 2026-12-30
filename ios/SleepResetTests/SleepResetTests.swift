@@ -10,8 +10,17 @@ import Testing
 
 struct SleepResetTests {
 
-    @Test func example() async throws {
-        // Write your test here and use APIs like `#expect(...)` to check expected conditions.
+    @Test func trialRequiresConfirmedEligibilityAndMatchingOffer() {
+        #expect(SubscriptionProduct.hasThreeDayTrial(eligible: true, freeDays: 3))
+        #expect(!SubscriptionProduct.hasThreeDayTrial(eligible: false, freeDays: 3))
+        #expect(!SubscriptionProduct.hasThreeDayTrial(eligible: true, freeDays: nil))
+        #expect(!SubscriptionProduct.hasThreeDayTrial(eligible: true, freeDays: 7))
     }
 
+    @Test func onlyApprovedProductsWithStorePricesAreSelectable() {
+        #expect(SubscriptionProduct.weekly.matches(id: "sleepreset_weekly", price: "¥1,300"))
+        #expect(!SubscriptionProduct.weekly.matches(id: "sleepreset_yearly", price: "$59.99"))
+        #expect(!SubscriptionProduct.yearly.matches(id: "sleepreset_yearly", price: ""))
+        #expect(!SubscriptionProduct.yearly.matches(id: "other", price: "$4.99"))
+    }
 }

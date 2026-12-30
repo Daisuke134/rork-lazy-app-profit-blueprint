@@ -475,26 +475,12 @@ nonisolated enum SubscriptionProduct: String, CaseIterable, Identifiable, Sendab
         }
     }
 
-    var subtitle: String {
-        switch self {
-        case .weekly:
-            "3 days free, then weekly billing"
-        case .yearly:
-            "3 days free, then yearly billing"
-        }
+    func matches(id: String, price: String) -> Bool {
+        id == revenueCatProductID && !price.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    var trialBadge: String {
-        "3 days free"
-    }
-
-    var displayPrice: String {
-        switch self {
-        case .weekly:
-            "$12.99/week"
-        case .yearly:
-            "$49.99/year"
-        }
+    static func hasThreeDayTrial(eligible: Bool, freeDays: Int?) -> Bool {
+        eligible && freeDays == 3
     }
 
     var revenueCatProductID: String {

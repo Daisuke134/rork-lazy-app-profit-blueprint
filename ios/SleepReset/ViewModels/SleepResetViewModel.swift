@@ -23,12 +23,19 @@ final class SleepResetViewModel {
     var result: SleepResetResult?
     var plan: ResetPlan?
     var selectedProduct: SubscriptionProduct = .yearly
-    var currentOffering: Offering?
+    private var packages: [SubscriptionProduct: Package] = [:]
+    private(set) var trialProducts: Set<SubscriptionProduct> = []
+    var needsRetry: Bool { packages.count < SubscriptionProduct.allCases.count }
+    var canPurchase: Bool { packages[selectedProduct] != nil && !isLoadingProducts && !isPurchasing }
     var isAnalyzing: Bool = false
     var isLoadingProducts: Bool = false
     var isPurchasing: Bool = false
     var paywallErrorMessage: String?
     var hasUnlockedPlan: Bool = false
+    private(set) var isRetaking = false
+    private(set) var checkingAccess = false
+    private(set) var accessCheckFailed = false
+    var showsDashboard: Bool { hasUnlockedPlan && !isRetaking }
     var breathworkSessions: [BreathworkSession] = []
 
     private let scoringService: SleepResetScoringService = SleepResetScoringService()
@@ -43,9 +50,6 @@ final class SleepResetViewModel {
         }
         Task {
             await observeCustomerInfo()
-        }
-        Task {
-            await loadOffering()
         }
     }
 
@@ -271,21 +275,32 @@ final class SleepResetViewModel {
         analyticsService.trackCoreResultViewed(resultType: "sleep_score")
     }
 
-    func showPaywall() {
-        guard path.last != .paywall else { return }
+    func showPaywall() async {
+        guard path.last == .result, !checkingAccess else { return }
+        if isRetaking {
+            checkingAccess = true
+            defer { checkingAccess = false }
+            accessCheckFailed = false
+            do {
+                let info = try await Purchases.shared.customerInfo(fetchPolicy: .fetchCurrent)
+                hasUnlockedPlan = info.entitlements["premium"]?.isActive == true
+                isRetaking = false
+            } catch {
+                accessCheckFailed = true
+                return
+            }
+        }
+        if hasUnlockedPlan {
+            path = [.dashboard]
+            return
+        }
+        clearOffers()
         path.append(.paywall)
         analyticsService.trackPaywallShown(paywallId: "sleep_reset_paywall_v1", placement: "post_result")
     }
 
     func purchaseSelectedPlan() async {
-        if currentOffering == nil {
-            await loadOffering()
-        }
-
-        guard let package = selectedPackage else {
-            paywallErrorMessage = "Subscription options are still loading. Please try again in a moment."
-            return
-        }
+        guard canPurchase, let package = packages[selectedProduct] else { return }
 
         let productId = package.storeProduct.productIdentifier
         analyticsService.trackPurchaseStarted(
@@ -293,7 +308,7 @@ final class SleepResetViewModel {
             price: NSDecimalNumber(decimal: package.storeProduct.price).doubleValue,
             currency: package.storeProduct.currencyCode ?? "unknown",
             period: Self.periodName(for: package),
-            trialEligible: package.storeProduct.introductoryDiscount != nil
+            trialEligible: trialProducts.contains(selectedProduct)
         )
         isPurchasing = true
         defer { isPurchasing = false }
@@ -373,15 +388,39 @@ final class SleepResetViewModel {
         }
     }
 
+    private func clearOffers() {
+        trialProducts.removeAll()
+        packages.removeAll()
+    }
+
     func loadOffering() async {
+        guard !isLoadingProducts, !isPurchasing else { return }
         isLoadingProducts = true
         defer { isLoadingProducts = false }
+        clearOffers()
 
-        do {
-            let offerings = try await Purchases.shared.offerings()
-            currentOffering = offerings.current ?? offerings.all["default"] ?? offerings.all.values.first
-        } catch {
-            paywallErrorMessage = error.localizedDescription
+        guard let offerings = try? await Purchases.shared.offerings(),
+              let offering = offerings.current ?? offerings.all["default"] else { return }
+
+        for plan in SubscriptionProduct.allCases {
+            packages[plan] = offering.availablePackages.first {
+                plan.matches(id: $0.storeProduct.productIdentifier, price: $0.localizedPriceString)
+            }
+        }
+        guard !packages.isEmpty else { return }
+
+        let eligibility = await Purchases.shared.checkTrialOrIntroDiscountEligibility(
+            productIdentifiers: packages.values.map { $0.storeProduct.productIdentifier }
+        )
+        for (plan, package) in packages {
+            guard let intro = package.storeProduct.introductoryDiscount,
+                  intro.paymentMode == .freeTrial, intro.subscriptionPeriod.unit == .day else { continue }
+            if SubscriptionProduct.hasThreeDayTrial(
+                eligible: eligibility[plan.revenueCatProductID]?.status == .eligible,
+                freeDays: intro.subscriptionPeriod.value * intro.numberOfPeriods
+            ) {
+                trialProducts.insert(plan)
+            }
         }
     }
 
@@ -389,7 +428,7 @@ final class SleepResetViewModel {
         do {
             let customerInfo = try await Purchases.shared.customerInfo()
             hasUnlockedPlan = customerInfo.entitlements["premium"]?.isActive == true
-            if hasUnlockedPlan {
+            if showsDashboard {
                 path = [.dashboard]
             }
         } catch {
@@ -401,8 +440,8 @@ final class SleepResetViewModel {
         paywallErrorMessage = nil
     }
 
-    func localizedPrice(for product: SubscriptionProduct) -> String {
-        package(for: product)?.localizedPriceString ?? product.displayPrice
+    func localizedPrice(for product: SubscriptionProduct) -> String? {
+        packages[product]?.localizedPriceString
     }
 
     func recordBreathworkSession(completedCycles: Int, totalCycles: Int, durationSeconds: Int) {
@@ -419,7 +458,9 @@ final class SleepResetViewModel {
 
     func resetFlow() {
         path = []
-        hasUnlockedPlan = false
+        isRetaking = true
+        accessCheckFailed = false
+        clearOffers()
         result = nil
         plan = nil
         selectedGoal = nil
@@ -443,30 +484,11 @@ final class SleepResetViewModel {
             let isPremium: Bool = customerInfo.entitlements["premium"]?.isActive == true
             hasUnlockedPlan = isPremium
 
-            if isPremium {
+            if showsDashboard {
                 path = [.dashboard]
+            } else if path.last == .dashboard {
+                path = []
             }
-        }
-    }
-
-    private var selectedPackage: Package? {
-        package(for: selectedProduct)
-    }
-
-    private func package(for product: SubscriptionProduct) -> Package? {
-        guard let currentOffering else {
-            return nil
-        }
-
-        switch product {
-        case .weekly:
-            return currentOffering.weekly
-            ?? currentOffering.availablePackages.first(where: { $0.packageType == .weekly })
-            ?? currentOffering.availablePackages.first(where: { $0.storeProduct.productIdentifier == product.revenueCatProductID })
-        case .yearly:
-            return currentOffering.annual
-            ?? currentOffering.availablePackages.first(where: { $0.packageType == .annual })
-            ?? currentOffering.availablePackages.first(where: { $0.storeProduct.productIdentifier == product.revenueCatProductID })
         }
     }
 
