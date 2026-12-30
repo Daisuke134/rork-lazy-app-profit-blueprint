@@ -22,6 +22,7 @@ final class SleepResetViewModel {
     var motivation: MotivationLevel?
     var result: SleepResetResult?
     var plan: ResetPlan?
+    private var needsPlanSave = false
     var selectedProduct: SubscriptionProduct = .yearly
     private var packages: [SubscriptionProduct: Package] = [:]
     private(set) var trialProducts: Set<SubscriptionProduct> = []
@@ -265,6 +266,7 @@ final class SleepResetViewModel {
 
         self.result = result
         self.plan = plan
+        needsPlanSave = true
         isAnalyzing = false
 
         if path.last == .analyzing {
@@ -459,12 +461,12 @@ final class SleepResetViewModel {
 
     private func openDashboard() {
         guard showsDashboard else { return }
-        if let plan {
-            planStore.save(plan)
-        } else {
+        if needsPlanSave, let plan {
+            needsPlanSave = !planStore.save(plan)
+        } else if plan == nil {
             plan = planStore.load()
         }
-        path = [.dashboard]
+        path = []
     }
 
     func resetFlow() {
@@ -474,6 +476,7 @@ final class SleepResetViewModel {
         clearOffers()
         result = nil
         plan = nil
+        needsPlanSave = false
         planStore.clear()
         selectedGoal = nil
         chronotype = nil
@@ -498,8 +501,6 @@ final class SleepResetViewModel {
 
             if showsDashboard {
                 openDashboard()
-            } else if path.last == .dashboard {
-                path = []
             }
         }
     }

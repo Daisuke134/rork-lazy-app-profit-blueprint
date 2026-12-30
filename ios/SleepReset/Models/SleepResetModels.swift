@@ -18,7 +18,6 @@ nonisolated enum SleepResetStep: Hashable {
     case analyzing
     case result
     case paywall
-    case dashboard
 }
 
 nonisolated enum SleepGoal: String, CaseIterable, Identifiable, Sendable {
@@ -526,15 +525,20 @@ nonisolated struct ResetPlanStore {
     var file: URL { directory.appending(path: "plan.json") }
 
     func load() -> ResetPlan? {
+        func hasText(_ value: String) -> Bool {
+            !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+
         guard let data = try? Data(contentsOf: file),
               let plan = try? JSONDecoder().decode(ResetPlan.self, from: data),
-              !plan.bedtimeTarget.isEmpty, !plan.wakeTarget.isEmpty,
+              hasText(plan.bedtimeTarget), hasText(plan.wakeTarget),
               !plan.sections.isEmpty,
+              plan.sections.allSatisfy({ [$0.id, $0.title, $0.subtitle, $0.icon].allSatisfy(hasText) }),
               Set(plan.sections.map(\.id)).count == plan.sections.count else { return nil }
         return plan
     }
 
-    func save(_ plan: ResetPlan) {
+    func save(_ plan: ResetPlan) -> Bool {
         do {
             var folder = directory
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -542,9 +546,11 @@ nonisolated struct ResetPlanStore {
             values.isExcludedFromBackup = true
             try folder.setResourceValues(values)
             try JSONEncoder().encode(plan).write(to: file, options: [.atomic, .completeFileProtection])
+            return true
         } catch {
             // Never fall back to an older plan after a failed replacement.
             clear()
+            return false
         }
     }
 

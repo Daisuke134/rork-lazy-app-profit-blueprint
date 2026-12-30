@@ -48,8 +48,6 @@ struct SleepResetFlowView: View {
                                 SleepResultView(viewModel: viewModel)
                             case .paywall:
                                 SleepPaywallView(viewModel: viewModel)
-                            case .dashboard:
-                                SleepDashboardView(viewModel: viewModel)
                             }
                         }
                 }
