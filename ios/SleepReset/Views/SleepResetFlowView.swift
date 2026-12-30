@@ -7,7 +7,7 @@ struct SleepResetFlowView: View {
 
     var body: some View {
         Group {
-            if viewModel.hasUnlockedPlan {
+            if viewModel.showsDashboard {
                 SleepDashboardView(viewModel: viewModel)
             } else {
                 NavigationStack(path: $viewModel.path) {
@@ -719,15 +719,20 @@ private struct SleepResultView: View {
                                 .strokeBorder(.white.opacity(0.12), lineWidth: 1)
                         }
 
-                        Text("Personalized reset plan requires a subscription. Purchase is separate from the free score shown here.")
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.62))
-                            .fixedSize(horizontal: false, vertical: true)
+                        if viewModel.accessCheckFailed {
+                            Text("Couldn’t verify your subscription. Check your connection and try again.")
+                        } else if !viewModel.hasUnlockedPlan {
+                            Text("Personalized reset plan requires a subscription. Purchase is separate from the free score shown here.")
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.white.opacity(0.62))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
 
-                        Button("Unlock My Reset Plan") {
-                            viewModel.showPaywall()
+                        Button(viewModel.isRetaking ? "View My Reset Plan" : "Unlock My Reset Plan") {
+                            Task { await viewModel.showPaywall() }
                         }
                         .buttonStyle(SleepPrimaryButtonStyle())
+                        .disabled(viewModel.checkingAccess)
                     }
                 }
                 .frame(maxWidth: 620, alignment: .leading)
@@ -770,9 +775,7 @@ private struct SleepPaywallView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .task {
-            if viewModel.needsRetry {
-                await viewModel.loadOffering()
-            }
+            await viewModel.loadOffering()
         }
         .alert("Subscription Error", isPresented: Binding(
             get: { viewModel.paywallErrorMessage != nil },

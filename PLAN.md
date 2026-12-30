@@ -4,6 +4,7 @@
 - [x] Use a hard paywall right after the reveal so the full plan is locked until purchase.
 - [x] Offer weekly and yearly subscription options with the yearly plan visually positioned as the best value.
   - Show only localized store prices for sleepreset_weekly and sleepreset_yearly. Hide missing plans, disable checkout without a loaded selection, and allow retry for empty, partial, or failed loads. Keep restore available.
+  - Start Over resets answers and offer data while retaining subscription status. Recheck access after the new result, skip checkout for active subscribers and reload offer eligibility for each new paywall.
   - Show a three-day free trial only for the specific product with a matching free introductory period and confirmed eligibility. Otherwise use standard subscription copy.
 - [x] Include shareable result cards so the reveal moment can spread naturally.
 - [x] Track the key funnel steps needed for ad optimization: app open, onboarding complete, paywall view, checkout start, and subscription purchase.
